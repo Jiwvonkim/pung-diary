@@ -238,10 +238,12 @@ public class CapsuleDAO {
 
     public List<CapsuleDTO> findByMember(int userId) throws SQLException {
         String sql = JOIN_SELECT
-                + " FROM capsule_members m JOIN capsules k ON k.id = m.capsule_id"
-                + " JOIN users u ON u.id = k.owner_id"
-                + " WHERE m.user_id = ? AND k.kind = 'capsule' ORDER BY k.created_at DESC, k.id DESC";
-        return queryJoined(sql, userId);
+                + " FROM capsules k JOIN users u ON u.id = k.owner_id"
+                + " WHERE k.kind = 'capsule' AND ("
+                + "   EXISTS (SELECT 1 FROM capsule_members m WHERE m.capsule_id = k.id AND m.user_id = ?)"
+                + "   OR (k.owner_id = ? AND EXISTS (SELECT 1 FROM capsule_members m2 WHERE m2.capsule_id = k.id))"
+                + " ) ORDER BY k.created_at DESC, k.id DESC";
+        return queryJoined(sql, userId, userId);
     }
 
     public List<CapsuleDTO> findReceived(int userId) throws SQLException {
@@ -253,11 +255,13 @@ public class CapsuleDAO {
         return queryJoined(sql, userId);
     }
 
-    private List<CapsuleDTO> queryJoined(String sql, int userId) throws SQLException {
+    private List<CapsuleDTO> queryJoined(String sql, int... ids) throws SQLException {
         List<CapsuleDTO> list = new ArrayList<CapsuleDTO>();
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
+            for (int i = 0; i < ids.length; i++) {
+                ps.setInt(i + 1, ids[i]);
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     CapsuleDTO c = mapCapsule(rs);
